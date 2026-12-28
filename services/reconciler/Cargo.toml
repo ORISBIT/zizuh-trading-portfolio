@@ -1,0 +1,32 @@
+[package]
+name = "zizuh-reconciler"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "zizuh-reconciler"
+path = "src/main.rs"
+
+[dependencies]
+domain = { workspace = true }
+mb-client = { workspace = true }
+ledger = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+bigdecimal = { workspace = true }
+# v5 (added here) derives the deterministic settle message_id from the order id in
+# recover-forward; v4/v7/serde come from the workspace default feature set.
+uuid = { workspace = true, features = ["v5"] }
+chrono = { workspace = true }
+
+[dev-dependencies]
+# Fake MB server for the recovery integration harness (the in-crate
+# `recovery_harness` module — kept in-crate so it can drive the real pass
+# internals, the same convention as this crate's other DB tests).
+wiremock = { workspace = true }

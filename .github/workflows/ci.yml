@@ -1,0 +1,141 @@
+name: CI
+
+# Enforce the local quality gate (the `make` targets) on every push to main and
+# every pull request. Scope is deliberately small, safe, and deterministic:
+#   - cargo fmt --all --check                    (formatting)
+#   - cargo clippy --all-targets -- -D warnings  (the `make clippy` gate)
+#   - cargo build --workspace                    (everything compiles)
+#   - cargo test --workspace                     (unit + DB-backed integration tests)
+#
+# Database: the job provisions an ephemeral Postgres service, applies
+# migrations/*.sql with psql (as the owner role, mirroring `make migrate`), then
+# bootstraps the non-superuser service LOGIN roles (scripts/login_roles.sql,
+# mirroring `make login-roles`), then runs the workspace tests with the owner +
+# both login-role DSNs set and --test-threads=1 (mirroring `make test-it`), so
+# the DB-backed tests execute instead of self-skipping. Those include the executor
+# F2 idempotency proof (services/executor/src/main.rs), the ledger pg tests
+# (crates/ledger/tests/ledger_pg.rs), and the RBAC tests
+# (crates/compliance/tests/rbac_pg.rs proves the grants via SET ROLE;
+# rbac_login_pg.rs proves the boundary binds when connecting AS the non-superuser
+# dola_app_login / dola_compliance_login roles — the DOLA-60 cutover). They
+# self-skip locally when the DSNs are unset, but always run here.
+#
+# Safety: this job needs NO Mercado Bitcoin credentials and places no real
+# orders. The workspace has zero sqlx compile-time macros (only runtime query
+# functions) and no build.rs, so nothing connects to MB. The executor
+# idempotency tests run in simulate mode (hardcoded in the tests; EXECUTOR_MODE
+# is also pinned to `simulate` below as a belt-and-suspenders). Postgres is the
+# only service required — no test touches RabbitMQ or Redis. Do NOT add live MB
+# smoke tests or any secrets to this workflow.
+#
+# Determinism: third-party actions are pinned to commit SHAs and the Rust
+# toolchain is pinned to an exact version. CI also runs with `--locked`, which is
+# intentionally one notch stricter than the local Makefile (it fails if
+# Cargo.lock is stale).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One in-flight run per ref. Cancel superseded PR runs, but never cancel a run on
+# main, so every protected-branch commit keeps a completed gate result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege: CI only needs to read the repo. No secrets are referenced.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # DSN for the ephemeral `postgres` service below. Uses 127.0.0.1 (not
+  # localhost) to force IPv4: the service port is mapped on IPv4, and localhost
+  # can resolve to IPv6 (::1) first and fail to connect. Credentials/db match
+  # docker-compose.yml so the same DSN works locally.
+  DATABASE_URL: postgres://zizuh:zizuh@127.0.0.1:5432/zizuh_trading
+  # Non-superuser service login roles (DOLA-60). Created by scripts/login_roles.sql
+  # below; passwords are the dev defaults baked into that script (no secret).
+  # rbac_login_pg.rs connects as these to prove the RBAC boundary binds for real
+  # connections, not just SET ROLE. Owner DATABASE_URL still seeds + applies DDL.
+  APP_DATABASE_URL: postgres://dola_app_login:dola_app@127.0.0.1:5432/zizuh_trading
+  COMPLIANCE_DATABASE_URL: postgres://dola_compliance_login:dola_compliance@127.0.0.1:5432/zizuh_trading
+  # Belt-and-suspenders: the idempotency tests hardcode simulate mode and CI
+  # carries no MB credentials, so no real order can ever be placed here.
+  EXECUTOR_MODE: simulate
+
+jobs:
+  gate:
+    name: fmt + clippy + build + test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    # Ephemeral Postgres for the DB-backed tests. GitHub waits for the health
+    # check to pass before any step runs. Image/credentials match
+    # docker-compose.yml (postgres:16-alpine, zizuh/zizuh/zizuh_trading).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: zizuh
+          POSTGRES_PASSWORD: zizuh
+          POSTGRES_DB: zizuh_trading
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zizuh -d zizuh_trading"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Install Rust toolchain 1.93.1 (rustfmt, clippy)
+        uses: dtolnay/rust-toolchain@2ea1b3bdd0261867664fd125505456a7b9c3385c # 1.93.1
+        with:
+          toolchain: 1.93.1
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry and build artifacts
+        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+
+      - name: Formatting (cargo fmt --all --check)
+        run: cargo fmt --all --check
+
+      - name: Lint (cargo clippy --all-targets -- -D warnings)
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Build (cargo build --workspace)
+        run: cargo build --workspace --locked
+
+      - name: Apply migrations (psql, as owner; mirrors `make migrate`)
+        run: |
+          for f in migrations/*.sql; do
+            echo "applying $f"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Bootstrap service login roles (as owner; mirrors `make login-roles`)
+        # Creates the non-superuser dola_app_login / dola_compliance_login roles
+        # (dev passwords from the script) so the rbac_login_pg tests can connect
+        # as them. Run as owner; idempotent.
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/login_roles.sql
+
+      - name: Test (workspace, against Postgres; mirrors `make test-it`)
+        # DATABASE_URL = owner (seeds + SET ROLE tests); APP_/COMPLIANCE_DATABASE_URL
+        # = the non-superuser login roles the rbac_login_pg cutover test connects as.
+        run: |
+          set -eo pipefail
+          cargo test --workspace --locked -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/check.log"
+          if grep -Ei 'skipping|cannot connect' "$RUNNER_TEMP/check.log"; then
+            echo "Unexpected test skip" >&2
+            exit 1
+          fi
+      - name: Reproduce both documented demos
+        run: |
+          make demo
+          export PATH="$(pg_config --bindir):$PATH"
+          make demo-db

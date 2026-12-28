@@ -1,0 +1,21 @@
+[package]
+name = "execution-engine"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+domain = { workspace = true }
+mb-client = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+domain = { workspace = true }
+mb-client = { workspace = true }
+serde_json = { workspace = true }
+wiremock = { workspace = true }

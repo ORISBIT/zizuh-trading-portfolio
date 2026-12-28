@@ -1,0 +1,25 @@
+# Rust build artifacts
+/target
+**/*.rs.bk
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.code-workspace
+
+# Local credentials, logs and data exports
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.dump
+*.csv
+*.sqlite*
+/fixtures/private/

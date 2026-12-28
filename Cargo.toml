@@ -1,0 +1,72 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/domain",
+    "crates/mb-client",
+    "crates/ledger",
+    "crates/execution-engine",
+    "crates/delivery-engine",
+    "crates/messaging",
+    "crates/compliance",
+    "services/api",
+    "services/executor",
+    "services/settler",
+    "services/outbox-relay",
+    "services/reconciler",
+    "services/deliverer",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# async runtime
+tokio = { version = "1", features = ["full"] }
+# web
+axum = "0.8"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "request-id", "util"] }
+# serde
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# http client
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+# http mock server (tests only)
+wiremock = "0.6"
+# database
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "uuid", "bigdecimal", "chrono"] }
+# messaging
+lapin = "2"
+futures-util = "0.3"
+# cache / rate-limit
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+# exact money
+bigdecimal = { version = "0.4", features = ["serde"] }
+# ids & time
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+# errors
+thiserror = "2"
+anyhow = "1"
+# config / logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+# at-rest envelope encryption: AES-256-GCM AEAD + CSPRNG nonce + key zeroing.
+# One audited AEAD construction, shared across the on-ramp's secret-at-rest
+# seams (the webhook secretbox keyring and the kyc_pii PII vault, DOLA-51) —
+# pinned to the same versions the webhook keyring was vetted against.
+aes-gcm = "0.10"
+rand = "0.8"
+base64 = "0.22"
+zeroize = "1"
+
+# internal crates
+domain = { path = "crates/domain" }
+mb-client = { path = "crates/mb-client" }
+ledger = { path = "crates/ledger" }
+execution-engine = { path = "crates/execution-engine" }
+delivery-engine = { path = "crates/delivery-engine" }
+messaging = { path = "crates/messaging" }
+compliance = { path = "crates/compliance" }

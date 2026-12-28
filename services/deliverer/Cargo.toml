@@ -1,0 +1,31 @@
+[package]
+name = "zizuh-deliverer"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "zizuh-deliverer"
+path = "src/main.rs"
+
+[dependencies]
+domain = { workspace = true }
+delivery-engine = { workspace = true }
+# Gate 2 (DOLA-25): the pure compliance decision + the WalletScreener seam. This
+# service is the only delivery-side consumer of the compliance crate.
+compliance = { workspace = true }
+messaging = { workspace = true }
+sqlx = { workspace = true }
+lapin = { workspace = true }
+futures-util = { workspace = true }
+serde_json = { workspace = true }
+# v5 (added here) derives the deterministic `order.delivered.v1` outbox id from
+# the order id so a re-emit is a no-op; v4/v7/serde come from the workspace set.
+uuid = { workspace = true, features = ["v5"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+# The local SimulateScreener's infallible error type (DOLA-25); the real vendor
+# adapter (Chainalysis/TRM) arrives as DOLA-23.
+thiserror = { workspace = true }

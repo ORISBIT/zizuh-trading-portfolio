@@ -1,0 +1,10 @@
+[package]
+name = "messaging"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+lapin = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

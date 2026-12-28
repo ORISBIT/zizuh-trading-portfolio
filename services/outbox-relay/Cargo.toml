@@ -1,0 +1,19 @@
+[package]
+name = "zizuh-outbox-relay"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "zizuh-outbox-relay"
+path = "src/main.rs"
+
+[dependencies]
+messaging = { workspace = true }
+sqlx = { workspace = true }
+lapin = { workspace = true }
+uuid = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
