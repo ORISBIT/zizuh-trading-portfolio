@@ -3,6 +3,7 @@ name = "zizuh-deliverer"
 version.workspace = true
 edition.workspace = true
 publish = false
+license.workspace = true
 
 [[bin]]
 name = "zizuh-deliverer"

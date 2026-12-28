@@ -3,6 +3,7 @@ name = "zizuh-outbox-relay"
 version.workspace = true
 edition.workspace = true
 publish = false
+license.workspace = true
 
 [[bin]]
 name = "zizuh-outbox-relay"
